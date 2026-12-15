@@ -966,7 +966,7 @@ function renderAdvice() {
     const x = AN.get(p.id), v = advice(p, x);
     return `<tr><td data-l="田地"><b>${p.id}</b></td><td data-l="生長期">${x.harv ? '已收割' : x.stage.name}</td><td data-l="水位／目標" class="num">${r1(p.water)} ／ ${x.tg.min}–${x.tg.max} cm</td>
       <td data-l="建議"><span class="b b${v.l}">${LV[v.l]}</span> ${esc(v.t)}<span class="path">${v.path.map(esc).join(' → ')}</span></td>
-      <td>${v.act ? `<button data-adv="${p.id}" data-a="${v.act}">執行${v.act}</button>` : ''}</td></tr>`;
+      <td>${v.act ? `<button data-adv="${p.id}" data-a="${v.act}">${{ 灌溉: '開啟進水閘門', 排水: '開啟排水閘門', 斷水: '關進水閘、開排水閘' }[v.act] || v.act}</button>` : ''}</td></tr>`;
   }).join('')}</tbody></table>`;
 }
 function renderRisk() {
@@ -975,7 +975,7 @@ function renderRisk() {
 }
 function renderTasks() {
   const sorted = heap.sorted();
-  $('#tq').innerHTML = sorted.length ? sorted.map((t, i) => `<li><span class="rk">${i + 1}</span><span class="b b${t.it.lvl}">${LV[t.it.lvl]}</span><span><span class="fid">${t.f} 田地</span>　${esc(t.it.text)}<small class="num">動作：${t.it.act}・優先值 ${t.pri}・產生於 ${fmtDT(t.created)}</small></span><button data-task="${esc(t.k)}">完成</button></li>`).join('') : '<li><span></span><span></span><span>目前沒有待辦</span></li>';
+  $('#tq').innerHTML = sorted.length ? sorted.map((t, i) => `<li><span class="rk">${i + 1}</span><span class="b b${t.it.lvl}">${LV[t.it.lvl]}</span><span><span class="fid">${t.f} 田地</span>　${esc(t.it.text)}<small class="num">動作：${t.it.act}・優先值 ${t.pri}・產生於 ${fmtDT(t.created)}</small></span><button data-task="${esc(t.k)}">完成／已處理</button></li>`).join('') : '<li><span></span><span></span><span>目前沒有待辦</span></li>';
   $('#hp').textContent = `共 ${heap.size} 件`;
   $('#pop').disabled = !heap.size;
   $('#cTask').textContent = heap.size || '';
