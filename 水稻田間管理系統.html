@@ -1,0 +1,1079 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>水稻田間管理系統</title>
+<meta name="claude:search" content="水稻田間管理系統的網頁 GUI：橫式版面，左邊是可自訂數量的模擬水田，顯示稻子生長樣子、水位、灌溉排水動畫與病蟲害風險；右邊依功能分頁：田地詳情、生長階段、感測監控、灌溉排水、病蟲害、待辦派工。可切換模擬時間與實際時間，實際時間取用即時天氣。類似智慧農業模擬器或農場管理儀表板。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+/* 稻田管家 — 暖色調（稻綠＋稻穗金黃）
+   VOICE: 沉穩實用的農務工具 / IDEA: 水田剖面模擬＋巡田記錄簿 / PICTURE: 每塊田的模擬水田圖
+   COLOUR: 橄欖綠、稻穗金、暖米色；狀態用綠黃紅 / TYPE: Noto Sans TC / LAYOUT: 左邊模擬田固定，右邊功能模組 */
+:root{color-scheme:light dark;
+  /* 主色票：#E9EDC9 淺鼠尾草綠、#FAEDCD 奶油杏、#FEFAE0 象牙白、#D4A373 焦糖棕 */
+  --c1:#E9EDC9;--c2:#FAEDCD;--c3:#FEFAE0;--c4:#D4A373;
+  --bg:light-dark(#FEFAE0,#1c1810);--card:light-dark(#FAEDCD,#28221a);--soft:light-dark(#FEFAE0,#1c1810);--sage:light-dark(#E9EDC9,#2e3322);
+  --ink:light-dark(#3a2f1c,#f5ecd6);--mute:light-dark(#6e5f45,#c4b597);--line:light-dark(#e6cfa6,#4a3d2b);
+  --rice:light-dark(#5f6f2e,#c9d39a);--gold:#D4A373;--water:light-dark(#2a74a8,#7dbbe6);--soil:light-dark(#7a4d1e,#e0b483);
+  --ok:light-dark(#4f6b1e,#b9cf7a);--warn:light-dark(#9a6a00,#f2c23a);--bad:light-dark(#b23a2a,#ff8a6e);
+  --okbg:light-dark(#E9EDC9,#2e3322);--warnbg:light-dark(#fbe3b0,#3d3213);--badbg:light-dark(#f8d3c8,#48231b);--wbg:light-dark(#dcecf7,#16304a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans TC",system-ui,sans-serif;overflow-x:clip}
+h2{font-size:23px;line-height:1.2;margin:0 0 4px;font-weight:900}h3{font-size:18px;margin:0 0 10px}h4{margin:0 0 8px;font-size:16px}
+.sub{color:var(--mute);margin:0 0 14px;font-size:15px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
+button,select,input{font:inherit;font-size:16px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--soft);color:var(--ink);padding:0 14px}
+button{cursor:pointer;font-weight:500}button:hover:not(:disabled){border-color:var(--gold)}button:disabled{opacity:.45;cursor:not-allowed}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.pri{background:var(--gold);color:#3a2f1c;border-color:var(--gold);font-weight:700}
+.b{display:inline-block;font-size:13px;font-weight:700;padding:2px 9px;border-radius:99px;white-space:nowrap}
+.b0{background:#6f8f2e;color:#fff}.b1{background:#e3a72a;color:#3a2f1c}.b2{background:#c4412f;color:#fff}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+details{margin-top:12px;border:1px solid var(--line);border-radius:10px;padding:10px 14px;background:var(--soft)}
+details summary{cursor:pointer;font-weight:700;color:var(--soil)}details ul{margin:8px 0 0;padding-left:1.2em}details li{margin:4px 0;font-size:15px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* 頁首 */
+.top{background:var(--sage);color:var(--ink);padding:12px max(2vw,16px)}
+.top .in{max-width:1480px;margin:0 auto}
+.top h1{font-size:clamp(24px,2.6vw,32px);line-height:1.1;margin:0;font-weight:900}
+.top p{margin:2px 0 0;opacity:.85;font-size:15px}
+
+/* 版面：橫式，左模擬田、右功能分頁，各自捲動 */
+@media(min-width:1001px){body{height:100vh;display:flex;flex-direction:column;overflow:hidden}}
+.layout{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.3fr);gap:18px;width:100%;max-width:1600px;margin:0 auto;padding:14px max(1.5vw,14px);align-items:stretch;flex:1;min-height:0}
+.left{overflow-y:auto;padding:2px 6px 16px 2px;display:grid;gap:12px;align-content:start;min-height:0}
+.right{display:flex;flex-direction:column;min-height:0;gap:12px}
+.tabbar{display:flex;flex-wrap:wrap;gap:6px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:6px}
+.tabbar button{border:0;background:transparent;font-weight:700;color:var(--mute);display:inline-flex;align-items:center;gap:6px}
+.tabbar button[aria-selected=true]{background:var(--gold);color:#3a2f1c}
+.tabbar .cnt:not(:empty){font-size:12px;min-width:22px;padding:1px 7px;border-radius:99px;background:var(--bad);color:#fff;text-align:center}
+.tabbar button[aria-selected=true] .cnt:not(:empty){background:#3a2f1c;color:var(--c2)}
+.panes{flex:1;min-height:0;overflow-y:auto;padding-right:4px}
+.pane{min-height:100%}
+.wxs{font-size:14px;color:var(--mute);margin-top:8px}
+@media(max-width:1000px){.layout{grid-template-columns:minmax(0,1fr)}.panes{overflow:visible}.tabbar{position:sticky;top:0;z-index:2}}
+/* 控制區 */
+.ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.clock{font-size:18px;font-weight:700;width:100%;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:12px;padding:3px;gap:3px;background:var(--bg)}
+.seg button{border:0;min-height:38px;background:transparent}.seg button[aria-pressed=true]{background:var(--gold);color:#3a2f1c;font-weight:700}
+.note{font-size:13px;color:var(--mute);margin-top:8px}
+.mh{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:12px}
+.nf{display:flex;gap:8px;align-items:end;flex-wrap:wrap}.nf label{display:grid;gap:4px;font-size:14px;color:var(--mute)}.nf input{width:100px}
+.legend{display:flex;flex-wrap:wrap;gap:12px;font-size:14px;color:var(--mute)}
+
+/* 模擬田 */
+#map{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,175px),1fr));gap:10px}
+.plot{position:relative;padding:10px;text-align:left;display:grid;gap:6px;border-width:3px;border-radius:14px;align-content:start;background:var(--card)}
+.ds{display:inline-block;vertical-align:middle;font-size:13px;font-weight:700;padding:3px 10px;border-radius:99px;background:var(--sage);color:var(--rice);border:1px solid light-dark(#cfd6a3,#4a5235);margin-left:6px}
+.plot.ok{border-color:var(--ok)}.plot.warn{border-color:var(--warn)}.plot.bad{border-color:var(--bad)}
+.plot.sel{box-shadow:0 0 0 3px var(--card),0 0 0 6px var(--gold)}
+.ph{display:flex;justify-content:space-between;align-items:center;gap:6px}.ph b{font-size:22px;line-height:1}
+.plot svg{width:100%;height:auto;display:block;border-radius:8px}
+.sky{fill:light-dark(#FEFAE0,#1f2233)}.mud{fill:light-dark(#8a6236,#5a3f22)}.h2o{fill:light-dark(#3d93d3,#2f7cc0);opacity:.55}
+.crk{stroke:light-dark(#4a3016,#2a1c0c);stroke-width:1.6;fill:none}.pipe{fill:light-dark(#9aa3a8,#5d666b)}
+.bug{fill:light-dark(#2a1d12,#f3e2c2)}.rain{stroke:var(--water);stroke-width:1.5;opacity:.6}.sun{fill:#f2b632}
+.flow{stroke:light-dark(#3d93d3,#7dbbe6);stroke-width:4;fill:none;stroke-linecap:round;stroke-dasharray:5 5;animation:fw .5s linear infinite}
+@keyframes fw{to{stroke-dashoffset:-10}}
+.tags{display:flex;flex-wrap:wrap;gap:4px;min-height:24px}
+.tag{font-size:12px;padding:2px 8px;border-radius:99px;font-weight:700;white-space:nowrap}
+.tw{background:#2f7fb8;color:#fff}.ty{background:#e3a72a;color:#3a2f1c}.tr{background:#c4412f;color:#fff}.tg{background:#6f8f2e;color:#fff}.ts{background:#a8743c;color:#fff}
+.meta{font-size:13px;color:var(--mute);line-height:1.4}
+.flash{position:absolute;left:10px;right:10px;top:40%;background:var(--gold);color:#3a2f1c;font-weight:700;font-size:14px;text-align:center;padding:8px;border-radius:10px;box-shadow:0 6px 18px rgba(60,40,0,.3);animation:fl 3.5s forwards;pointer-events:none}
+@keyframes fl{0%{opacity:0;transform:scale(.9)}10%,75%{opacity:1;transform:none}100%{opacity:0}}
+
+/* 詳情 */
+.det{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:18px}@media(max-width:760px){.det{grid-template-columns:minmax(0,1fr)}}
+dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 14px;margin:0}dt{color:var(--mute)}dd{margin:0;font-weight:500}
+ul.lst{list-style:none;padding:0;margin:0 0 14px;display:grid;gap:6px}ul.lst li{padding:8px 10px;border-radius:8px;background:var(--soft);font-size:15px}
+
+/* 生長階段 */
+.steps{list-style:none;padding:0;margin:14px 0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.steps li{padding:9px 8px;border-radius:10px;background:var(--soft);border:2px solid var(--line);font-size:14px}
+.steps li small{display:block;color:var(--mute);font-size:13px}
+.steps li.past{opacity:.55}.steps li.now{border-color:var(--gold);background:var(--sage)}.steps li.pre{border-style:dashed;opacity:.6}
+@media(max-width:560px){.steps{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.bar{height:10px;background:var(--bg);border-radius:99px;overflow:hidden;border:1px solid var(--line)}.bar i{display:block;height:100%;background:linear-gradient(90deg,#b7c27a,var(--gold))}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px}@media(max-width:700px){.two{grid-template-columns:minmax(0,1fr)}}
+.warnbox{background:var(--warnbg);color:var(--ink);border-radius:10px;padding:8px 12px;font-size:14px;margin-top:10px}
+
+/* 感測 */
+.tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px}@media(max-width:700px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.tile{padding:12px;border-radius:12px;border:2px solid var(--line);background:var(--soft)}.tile small{color:var(--mute);display:block}.tile strong{font-size:28px;line-height:1.1}
+.tile.warn{border-color:var(--warn);background:var(--warnbg)}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}.tabs button[aria-pressed=true]{background:var(--gold);color:#3a2f1c;border-color:var(--gold);font-weight:700}
+.fig{position:relative;min-height:300px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+
+/* 表格 */
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{padding:9px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}th{color:var(--mute);font-weight:500;font-size:14px}
+th,td:first-child,td:nth-child(2){white-space:nowrap}
+td button{min-height:40px;padding:0 12px;white-space:nowrap}
+.path{display:block;font-size:12px;color:var(--mute);margin-top:3px}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:6em;text-align:start;white-space:normal}.stack td::before{content:attr(data-l);float:inline-start;width:5.5em;margin-inline-start:-6em;color:var(--mute)}.stack td:empty{display:none}}
+
+/* 病蟲害 */
+.risk{display:grid;gap:8px;margin:0 0 16px;padding:0;list-style:none}
+.risk li{padding:10px 12px;border-radius:10px;background:var(--soft);border-left:5px solid var(--warn)}.risk li.l2{border-left-color:var(--bad)}
+.risk small{color:var(--mute);display:block}
+form.rep{display:grid;gap:10px}form.rep label{display:grid;gap:4px;font-size:14px;color:var(--mute)}
+.kb{display:grid;gap:8px}.kb div{padding:10px 12px;border-radius:10px;background:var(--soft);font-size:14px}.kb b{font-size:15px}
+.msg{color:var(--ok);font-size:14px;min-height:1.4em}
+
+/* 待辦 */
+.tq{list-style:none;padding:0;margin:0;display:grid;gap:8px}
+.tq li{display:grid;grid-template-columns:2.2em auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 12px;border-radius:10px;background:var(--soft)}
+.tq .rk{font-weight:900;font-size:18px;color:var(--gold)}.tq .fid{font-weight:700}.tq small{display:block;color:var(--mute)}
+@media(max-width:600px){.tq li{grid-template-columns:2em minmax(0,1fr)}.tq li>button{grid-column:2}}
+.hp{font-size:13px;color:var(--mute);margin-top:12px;word-break:break-all}
+.thead{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px}
+[hidden]{display:none!important}
+.bd{background:#4a3a24;color:#fff}
+.plot.dead{border-color:#7a5a2e;filter:saturate(.7)}
+.hb{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px;align-items:center;font-size:12px;color:var(--mute)}
+.hb i{display:block;height:7px;border-radius:99px;background:var(--line);overflow:hidden}.hb b{display:block;height:100%;border-radius:99px}
+.deadbox{background:#4a3a24;color:#fff;border-radius:10px;padding:12px 14px;margin-bottom:12px;line-height:1.7}.deadbox button{margin-top:8px}
+.urgent{width:100%;background:#c4412f;color:#fff;border-radius:10px;padding:10px 14px;font-weight:700;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;animation:pulse 1.6s ease-in-out infinite}
+.urgent .row{width:100%;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.urgent button{min-height:34px;padding:0 12px;background:#fff;color:#c4412f;border:0;font-weight:900}
+.urgent.deadrow{background:#4a3a24;animation:none}
+@keyframes pulse{50%{box-shadow:0 0 0 5px rgba(196,65,47,.25)}}
+.hs{font-weight:700}.hs.h0{color:var(--ok)}.hs.h1{color:#a8741a}.hs.h2{color:var(--bad)}.hs.h3{color:var(--soil)}
+.ws{font-weight:700}.ws.w0{color:var(--ok)}.ws.w1{color:#a8741a}.ws.w2{color:var(--bad)}
+.meta .yv{color:#b07800;font-weight:700}.meta .rv{color:var(--bad);font-weight:700}
+.btodo{background:#3a2f1c;color:#FAEDCD}
+.fl-legend{display:grid;gap:4px;font-size:13px;color:var(--mute);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 12px}
+.fl-legend span{display:flex;gap:8px;align-items:baseline}.fl-legend b{color:var(--ink);white-space:nowrap}
+.sw{flex:none;display:inline-block;width:16px;height:12px;border-radius:3px;border:3px solid;transform:translateY(2px)}
+.sr{border-color:var(--bad)}.sy{border-color:var(--warn)}.sg{border-color:var(--ok)}.sd{border-color:#7a5a2e}
+
+</style>
+</head>
+<body>
+
+<header class="top"><div class="in">
+  <h1>水稻田間管理系統</h1>
+</div></header>
+
+<div class="layout">
+  <!-- 左邊：控制區＋模擬田 -->
+  <aside class="left">
+    <div class="card">
+      <div class="ctl">
+        <div class="clock" id="clock">—</div>
+        <div class="seg" role="group" aria-label="時間模式"><button data-mode="sim" aria-pressed="true">模擬時間</button><button data-mode="real" aria-pressed="false">實際時間</button></div>
+        <button id="h1">+1 小時</button><button id="d1">+1 天</button><button id="play">▶ 自動播放</button>
+        <label id="spdWrap">速度 <select id="spd"><option value="800">慢</option><option value="400" selected>中</option><option value="150">快</option></select></label>
+        <label>天氣 <select id="wx"><option>晴</option><option selected>陰</option><option>雨</option><option>颱風</option></select></label>
+        <label id="locWrap" hidden>地點 <select id="loc"><option>花蓮市</option><option>台東池上</option></select></label>
+      </div>
+      <div class="wxs" id="wxs" hidden></div>
+    </div>
+    <div class="mh">
+      <h2>田地總覽</h2>
+      <form class="nf" id="nfForm"><label>田地數量<input type="number" id="nf" min="1" max="40" value="5"></label><button class="pri" type="submit">建立田地</button></form>
+    </div>
+    <div class="fl-legend">
+      <span><i class="sw sr"></i><b>紅框</b>：嚴重，要馬上處理（水位要處理、病蟲害高風險或回報、瀕臨枯死、農事已到最後期限、颱風將至）</span>
+      <span><i class="sw sy"></i><b>黃框</b>：要注意（水位要注意、病蟲害中風險、葉片變黃、農事進入適期、溫度異常）</span>
+      <span><i class="sw sg"></i><b>綠框</b>：正常</span>
+      <span><i class="sw sd"></i><b>褐框</b>：已枯死</span>
+    </div>
+    <div class="urgent" id="urgent" role="alert" hidden></div>
+    <div id="map" role="group" aria-label="模擬田地"></div>
+  </aside>
+
+  <!-- 右邊：依功能分頁 -->
+  <main class="right">
+    <nav class="tabbar" role="tablist" aria-label="功能">
+      <button role="tab" data-tab="detail" aria-selected="true">田地詳情</button>
+      <button role="tab" data-tab="growth" aria-selected="false">生長階段</button>
+      <button role="tab" data-tab="sensor" aria-selected="false">感測監控</button>
+      <button role="tab" data-tab="water" aria-selected="false">灌溉排水<span class="cnt" id="cWater"></span></button>
+      <button role="tab" data-tab="pest" aria-selected="false">病蟲害<span class="cnt" id="cPest"></span></button>
+      <button role="tab" data-tab="task" aria-selected="false">待辦派工<span class="cnt" id="cTask"></span></button>
+    </nav>
+    <div class="panes">
+      <section class="card pane" id="pane-detail" role="tabpanel">
+        <h2 style="margin-bottom:12px">田地詳情</h2><div class="det" id="detail"></div>
+      </section>
+
+      <section class="card pane" id="pane-growth" role="tabpanel" hidden>
+        <h2>生長階段追蹤</h2>
+        <div id="tl"></div>
+      </section>
+
+      <section class="card pane" id="pane-sensor" role="tabpanel" hidden>
+        <h2>環境感測監控</h2>
+        <p class="sub">即時數值與近 72 小時曲線。綠色區塊為正常範圍，黃色粗線是超出範圍的時段；上方數值超出範圍時格子會變黃。</p>
+        <div class="tiles" id="tiles"></div>
+        <div class="tabs" id="tabs"></div>
+        <div class="fig"><svg id="chart" role="img" aria-label="感測歷史曲線"></svg></div>
+      </section>
+
+      <section class="card pane" id="pane-water" role="tabpanel" hidden>
+        <h2>灌溉／排水建議</h2>
+        <div id="adv"></div>
+      </section>
+
+      <section class="card pane" id="pane-pest" role="tabpanel" hidden>
+        <h2>病蟲害風險警示</h2>
+        <p class="sub">依近 24 小時溫濕度、生長期與水深判斷。</p>
+        <div class="two">
+          <div><h3>目前風險</h3><ul class="risk" id="risk"></ul></div>
+          <div>
+            <h3>手動回報</h3>
+            <form class="rep" id="rep">
+              <label>田地<select id="rf"></select></label>
+              <label>病蟲害<select id="rp"><option>稻熱病</option><option>紋枯病</option><option>飛蝨</option><option>福壽螺</option><option>其他</option></select></label>
+              <label>說明（選填）<input id="rn" maxlength="40" placeholder="例如：東側田埂有卵塊"></label>
+              <button class="pri" type="submit">送出回報</button><div class="msg" id="rmsg" aria-live="polite"></div>
+            </form>
+          </div>
+        </div>
+        <h3 style="margin-top:16px">病蟲害知識庫</h3><div class="kb" id="kb"></div>
+      </section>
+
+      <section class="card pane" id="pane-task" role="tabpanel" hidden>
+        <div class="thead"><h2 style="margin:0">農事待辦與派工</h2>
+          <button class="pri" id="pop">處理最優先的一件</button></div>
+        <ul class="tq" id="tq"></ul><div class="hp" id="hp"></div>
+      </section>
+    </div>
+  </main>
+</div>
+
+<script>
+/* =========================================================
+   datastructures.js — 本系統自行實作的資料結構
+   每個功能都使用其中一種（見各 class 上方說明）
+   ========================================================= */
+
+/* 【生長階段追蹤】單向鏈結串列：每個生長階段是一個節點，指向下一個階段 */
+class StageNode {
+  constructor(name, from, to, wMin, wMax, dry, tips) {
+    Object.assign(this, { name, from, to, wMin, wMax, dry, tips });
+    this.next = null;            // 指向下一個階段
+  }
+}
+class StageList {
+  constructor() { this.head = null; this.tail = null; this.size = 0; }
+  append(node) {                 // 加到串列尾端 O(1)
+    if (!this.head) this.head = this.tail = node;
+    else { this.tail.next = node; this.tail = node; }
+    this.size++;
+    return this;
+  }
+  find(day) {                    // 由插秧後天數走訪串列找目前階段 O(n)
+    let p = this.head, i = 0;
+    while (p) { if (day <= p.to) return { node: p, index: i }; p = p.next; i++; }
+    return { node: this.tail, index: this.size - 1 };
+  }
+  get(index) { let p = this.head; for (let i = 0; p && i < index; i++) p = p.next; return p; }
+  toArray() { const a = []; for (let p = this.head; p; p = p.next) a.push(p); return a; }
+}
+
+/* 【環境感測監控】環狀佇列：固定容量，滿了就覆蓋最舊的資料 */
+class CircularQueue {
+  constructor(capacity) { this.cap = capacity; this.buf = new Array(capacity); this.front = 0; this.size = 0; }
+  enqueue(x) {                   // O(1)
+    this.buf[(this.front + this.size) % this.cap] = x;
+    if (this.size < this.cap) this.size++;
+    else this.front = (this.front + 1) % this.cap;   // 已滿：丟掉最舊一筆
+  }
+  get(i) { return this.buf[(this.front + i) % this.cap]; }
+  last() { return this.size ? this.get(this.size - 1) : null; }
+  since(t) {                     // 取出時間 >= t 的資料（由新往舊找）
+    const out = [];
+    for (let i = this.size - 1; i >= 0; i--) { const x = this.get(i); if (x.t < t) break; out.push(x); }
+    return out.reverse();
+  }
+  forEach(fn) { for (let i = 0; i < this.size; i++) fn(this.get(i)); }
+}
+
+/* 【病蟲害風險警示】雜湊表（鏈結法處理碰撞）：以病蟲害名稱為 key 查規則與知識 */
+class HashTable {
+  constructor(n = 17) { this.n = n; this.buckets = Array.from({ length: n }, () => []); this.count = 0; }
+  hash(key) { let h = 0; for (const c of String(key)) h = (h * 31 + c.codePointAt(0)) % this.n; return h; }
+  set(key, value) {              // 平均 O(1)
+    const list = this.buckets[this.hash(key)], e = list.find(e => e[0] === key);
+    if (e) e[1] = value; else { list.push([key, value]); this.count++; }
+  }
+  get(key) { const e = this.buckets[this.hash(key)].find(e => e[0] === key); return e ? e[1] : undefined; }
+  has(key) { return this.get(key) !== undefined; }
+  delete(key) {
+    const list = this.buckets[this.hash(key)], i = list.findIndex(e => e[0] === key);
+    if (i < 0) return false; list.splice(i, 1); this.count--; return true;
+  }
+  keys() { return this.buckets.flat().map(e => e[0]); }
+}
+
+/* 【農事待辦與派工】最大堆積（優先佇列）：優先值最大的任務永遠在最上面 */
+class MaxHeap {
+  constructor(compare) { this.a = []; this.cmp = compare; }
+  get size() { return this.a.length; }
+  peek() { return this.a[0]; }
+  push(x) { this.a.push(x); this.up(this.a.length - 1); }            // O(log n)
+  pop() {                                                             // 取出最優先 O(log n)
+    const a = this.a; if (!a.length) return;
+    const top = a[0], last = a.pop();
+    if (a.length) { a[0] = last; this.down(0); }
+    return top;
+  }
+  remove(x) {                    // 移除任意任務（任務自動解除時用）
+    const a = this.a, i = a.indexOf(x); if (i < 0) return;
+    const last = a.pop();
+    if (i < a.length) { a[i] = last; this.down(i); this.up(i); }
+  }
+  up(i) { const a = this.a; while (i > 0) { const p = (i - 1) >> 1; if (this.cmp(a[i], a[p]) <= 0) break; [a[i], a[p]] = [a[p], a[i]]; i = p; } }
+  down(i) {
+    const a = this.a, n = a.length;
+    for (;;) {
+      const l = 2 * i + 1, r = l + 1; let m = i;
+      if (l < n && this.cmp(a[l], a[m]) > 0) m = l;
+      if (r < n && this.cmp(a[r], a[m]) > 0) m = r;
+      if (m === i) break; [a[i], a[m]] = [a[m], a[i]]; i = m;
+    }
+  }
+  sorted() {                     // 複製一份逐一 pop，得到由高到低的順序（不影響原堆積）
+    const c = new MaxHeap(this.cmp); c.a = this.a.slice(); const out = [];
+    while (c.size) out.push(c.pop()); return out;
+  }
+}
+
+/* 【田地總覽】最近農事紀錄：堆疊（後進先出），最上面就是最新的一筆 */
+class Stack {
+  constructor() { this.items = []; }
+  push(x) { this.items.push(x); }
+  pop() { return this.items.pop(); }
+  peek() { return this.items[this.items.length - 1]; }
+  get size() { return this.items.length; }
+  top(n) { return this.items.slice(-n).reverse(); }   // 取最上面 n 筆
+  forEach(fn) { this.items.forEach(fn); }
+}
+
+/* 【灌溉／排水建議】決策樹（二元樹）：每個內部節點是一個是非題，葉節點是建議 */
+class DecisionNode {
+  constructor(yesText, noText, test, yes, no) { Object.assign(this, { yesText, noText, test, yes, no }); }
+}
+class DecisionLeaf {
+  constructor(fn) { this.fn = fn; this.leaf = true; }
+}
+class DecisionTree {
+  constructor(root) { this.root = root; }
+  decide(ctx) {                  // 從根走到葉，記錄經過的判斷路徑 O(樹高)
+    const path = []; let n = this.root;
+    while (!n.leaf) { const r = !!n.test(ctx); path.push(r ? n.yesText : n.noText); n = r ? n.yes : n.no; }
+    return { ...n.fn(ctx), path };
+  }
+}
+
+</script>
+<script>
+/* =========================================================
+   knowledge.js — 農業知識與判斷標準
+   生長期：依組員整理的 8 階段，本系統管理插秧後的第 2–8 階段
+   數值為一般原則的概略值，實際依品種、期作、天氣調整
+   ========================================================= */
+
+/* ---- 生長階段（以二期作天數為基準，一期作氣溫較低、生長較慢，天數 ×1.12） ---- */
+const STAGE_BASE = [
+  { name: '插秧與返青期', from: 0, to: 10, wMin: 2, wMax: 4, dry: false,
+    tips: ['保持 2–4 公分淺水，幫助秧苗返青（活著）', '水不要太深，避免福壽螺啃食秧苗', '入水口加細目阻隔網'] },
+  { name: '分蘗前期', from: 11, to: 30, wMin: 2, wMax: 4, dry: false,
+    tips: ['插秧後約 10–15 天施第一次追肥（分蘗肥）', '保持 2–4 公分淺水，促進分蘗'] },
+  { name: '分蘗後期（曬田）', from: 31, to: 45, wMin: 0, wMax: 1, dry: true,
+    tips: ['達到足夠分蘗數後排水曬田，抑制無效分蘗', '曬到表土出現細小龜裂即可，約 7–10 天', '曬田可讓根往下長、減少倒伏'] },
+  { name: '幼穗形成與孕穗期', from: 46, to: 60, wMin: 3, wMax: 5, dry: false,
+    tips: ['恢復灌水，保持 3–5 公分水層', '幼穗形成期施穗肥（視葉色決定用量）', '此時缺水容易造成空穀'] },
+  { name: '抽穗開花期', from: 61, to: 74, wMin: 3, wMax: 5, dry: false,
+    tips: ['田裡一定要有水，是最需要水的時期之一', '抽穗前 3–5 天是預防穗稻熱病的關鍵', '開花時段（上午）避免噴藥'] },
+  { name: '乳熟與糊熟期', from: 75, to: 95, wMin: 1, wMax: 4, dry: false,
+    tips: ['改為間歇灌溉（乾濕交替），保持土壤濕潤', '注意飛蝨聚集在稻叢基部'] },
+  { name: '黃熟與完熟期', from: 96, to: 115, wMin: 0, wMax: 1, dry: false,
+    tips: ['收割前 7–10 天斷水排乾，方便收割機進田', '穀粒八到九成轉黃即可收割'] },
+];
+
+/* 依期作建立鏈結串列 */
+function makeStageList(factor) {
+  const list = new StageList();
+  for (const s of STAGE_BASE) {
+    const from = Math.round(s.from * factor), to = Math.round((s.to + 1) * factor) - 1;
+    list.append(new StageNode(s.name, from, to, s.wMin, s.wMax, s.dry, s.tips));
+  }
+  return list;
+}
+const SEASONS = {
+  '一期作': { list: makeStageList(1.12), months: '約 2–4 月插秧，6–7 月收割' },
+  '二期作': { list: makeStageList(1.00), months: '約 7–8 月插秧，10–11 月收割' },
+};
+function seasonOf(plantDate) {
+  const m = plantDate.getMonth() + 1;
+  if (m >= 1 && m <= 5) return { name: '一期作', typical: m >= 2 && m <= 4 };
+  if (m >= 6 && m <= 10) return { name: '二期作', typical: m >= 7 && m <= 8 };
+  return { name: '一期作', typical: false };
+}
+
+/* ---- 排定農事：相對於生長階段的開始日 ---- */
+const SCHED_DEF = [
+  { key: '分蘗肥', stage: 1, off: 0, len: 5, text: '施分蘗肥（第一次追肥）' },
+  { key: '曬田', stage: 2, off: 3, len: 3, text: '分蘗盛期後，開始曬田' },
+  { key: '復水', stage: 3, off: 0, len: 3, text: '曬田結束，恢復灌水' },
+  { key: '穗肥', stage: 3, off: 0, len: 5, text: '幼穗形成期施穗肥' },
+  { key: '斷水', stage: 6, off: 0, len: 5, text: '收割前斷水排乾' },
+  { key: '收割', stage: 6, off: 10, len: 10, text: '穀粒八到九成轉黃，安排收割' },
+];
+function schedFor(list) {
+  return SCHED_DEF.map(s => { const n = list.get(s.stage); return { ...s, from: n.from + s.off, to: n.from + s.off + s.len }; });
+}
+
+/* ---- 花東地區月均溫（概略值，模擬氣溫用） ---- */
+const MONTH_TEMP = [18, 18.5, 20.5, 23, 25.5, 27.5, 28.8, 28.5, 27, 24.8, 22, 19.5];
+const WX = {   // 天氣對模擬數值的影響（t 氣溫、h 濕度、w 每小時水位變化 cm、s 乾田時土壤濕度變化）
+  晴: { t: 1.5, h: -8, w: -0.06, s: -0.9 },
+  陰: { t: -0.5, h: 3, w: -0.025, s: -0.4 },
+  雨: { t: -2.5, h: 14, w: 0.18, s: 2.5 },
+  颱風: { t: -1.5, h: 16, w: 0.4, s: 3 },
+};
+const IRRIGATION_RATE = 0.6;   // 灌溉／排水速度：每小時約 0.6 公分
+
+/* ---- 病蟲害規則與知識（存在雜湊表，以名稱為 key） ----
+   c = { day, stageIdx, season, water, avgT, avgH, hiHum(濕度≥90% 的累計小時), sprayed } */
+const PESTS = new HashTable();
+PESTS.set('稻熱病', {
+  sym: '葉片出現紡錘形褐色病斑，嚴重時穗頸變黑、白穗（穗稻熱）',
+  act: '發病初期噴施推薦藥劑，停施氮肥',
+  crit: ['適用：返青期到乳熟期，未在噴藥保護期內',
+         '中風險：近 24 小時相對濕度 ≥90% 累計 ≥8 小時，且均溫 20–28°C',
+         '高風險：濕度 ≥90% 累計 ≥14 小時；或達中風險且正值分蘗前期或抽穗開花期（易感期）'],
+  check(c) {
+    if (c.stageIdx >= 6 || c.sprayed) return null;
+    if (!(c.hiHum >= 8 && c.avgT >= 20 && c.avgT <= 28)) return null;
+    const hi = c.hiHum >= 14 || c.stageIdx === 1 || c.stageIdx === 4;
+    return { lvl: hi ? 2 : 1, why: `近 24 小時濕度 ≥90% 共 ${r1(c.hiHum)} 小時，均溫 ${r1(c.avgT)}°C${c.stageIdx === 1 || c.stageIdx === 4 ? '，正值易感期' : ''}` };
+  }
+});
+PESTS.set('紋枯病', {
+  sym: '靠近水面的葉鞘出現雲紋狀病斑，往上蔓延',
+  act: '避免過量氮肥、改善通風，發病時噴藥',
+  crit: ['適用：分蘗後期到乳熟期（稻叢長密、通風差）',
+         '中風險：近 24 小時均溫 ≥26°C 且均濕 ≥85%',
+         '高風險：均溫 ≥28°C 且均濕 ≥90%'],
+  check(c) {
+    if (c.stageIdx < 2 || c.stageIdx > 5 || c.sprayed) return null;
+    if (!(c.avgT >= 26 && c.avgH >= 85)) return null;
+    return { lvl: c.avgT >= 28 && c.avgH >= 90 ? 2 : 1, why: `均溫 ${r1(c.avgT)}°C、均濕 ${r1(c.avgH)}%，高溫多濕` };
+  }
+});
+PESTS.set('飛蝨', {
+  sym: '稻叢基部聚集小蟲，稻株由下往上黃化，嚴重時成片枯倒（蝨燒）',
+  act: '撥開稻叢檢查，每叢達 5 隻時進行防治',
+  crit: ['適用：幼穗形成期以後（族群高峰在糊熟期到收穫）',
+         '中風險：近 24 小時均溫 25–30°C 且均濕 ≥80%',
+         '高風險：達中風險且正值乳熟糊熟期或二期作；或農民回報每叢 ≥5 隻'],
+  check(c) {
+    if (c.stageIdx < 3 || c.stageIdx > 6 || c.sprayed) return null;
+    if (!(c.avgT >= 25 && c.avgT <= 30 && c.avgH >= 80)) return null;
+    return { lvl: c.stageIdx === 5 || c.season === '二期作' ? 2 : 1, why: `生長後期且溫濕適合（${r1(c.avgT)}°C／${r1(c.avgH)}%）` };
+  }
+});
+PESTS.set('福壽螺', {
+  sym: '秧苗被咬斷、缺株，莖上或田埂有粉紅色卵塊',
+  act: '保持淺水、撿螺、摘除卵塊壓碎，入水口設 32 目以上阻隔網',
+  crit: ['適用：插秧後 21 天內（秧苗幼嫩最易被吃）',
+         '中風險：水深 >4 cm',
+         '高風險：水深 >6 cm',
+         '噴藥保護期不影響（福壽螺需另外處理）'],
+  check(c) {
+    if (c.day > 21 || c.water <= 4) return null;
+    return { lvl: c.water > 6 ? 2 : 1, why: `秧苗期水深 ${r1(c.water)} cm，螺容易啃食秧苗` };
+  }
+});
+PESTS.set('其他', { sym: '農民回報的其他異狀', act: '派人到田地確認', crit: [], check: () => null });
+const PEST_NAMES = ['稻熱病', '紋枯病', '飛蝨', '福壽螺'];
+
+/* ---- 待辦優先值：等級分數 + 動作權重（+ 關鍵期加分） ---- */
+const LEVEL_SCORE = [0, 100, 200];
+const ACTION_WEIGHT = { 收割: 35, 防治: 30, 灌溉: 25, 排水: 20, 斷水: 15, 曬田: 12, 復水: 12, 分蘗肥: 10, 穗肥: 10, 巡田: 5 };
+
+</script>
+<script>
+/* =========================================================
+   simulation.js — 田地資料、感測模擬、規則判斷、派工
+   ========================================================= */
+const DAY = 864e5, HR = 36e5;
+const pad = n => String(n).padStart(2, '0');
+const r1 = v => Math.round(v * 10) / 10;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+let seed = 1;
+const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+const noise = a => (rnd() * 2 - 1) * a;
+
+/* ---- 系統狀態 ---- */
+const COLS = 5;                 // 二維陣列每列 5 塊田
+let mode = 'sim';               // 'sim' 模擬時間 / 'real' 實際時間
+let now = new Date(2026, 4, 10, 8, 0, 0);
+let weather = '陰';
+let grid = [];                  // 【田地總覽】二維陣列 grid[列][行]
+let heap, taskMap;              // 【派工】最大堆積 + 雜湊表（避免重複任務）
+let warm = false;               // 預熱中（產生歷史資料時不跳提示）
+let needRefresh = false;
+
+/* ---- 即時天氣（實際時間模式用，資料來源 Open-Meteo） ---- */
+const LOCS = { '花蓮市': [23.99, 121.60], '台東池上': [23.10, 121.22] };
+let live = null;
+const WX_TEXT = c => c === 0 ? '晴朗' : c <= 2 ? '晴時多雲' : c === 3 ? '陰天' : c <= 48 ? '有霧' : c <= 57 ? '毛毛雨' : c <= 67 ? '下雨' : c <= 77 ? '降雪' : c <= 82 ? '陣雨' : '雷雨';
+function codeToWx(l) {
+  if (l.wind >= 62 || l.gust >= 90) return '颱風';      // 平均風速 ≥62 km/h（8 級）或陣風 ≥90 km/h 視為颱風等級
+  if (l.code >= 51) return '雨';
+  if (l.code >= 2) return '陰';
+  return '晴';
+}
+async function fetchWeather(place) {
+  const [la, lo] = LOCS[place];
+  try {
+    const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&current=temperature_2m,relative_humidity_2m,precipitation,weather_code,wind_speed_10m,wind_gusts_10m&timezone=Asia%2FTaipei`);
+    if (!r.ok) throw new Error(r.status);
+    const c = (await r.json()).current;
+    live = { place, temp: c.temperature_2m, hum: c.relative_humidity_2m, precip: c.precipitation, code: c.weather_code, wind: c.wind_speed_10m, gust: c.wind_gusts_10m, at: Date.now() };
+    live.wx = codeToWx(live);
+    return true;
+  } catch (e) { live = null; return false; }
+}
+
+const nameOf = i => { let s = ''; i++; while (i > 0) { i--; s = String.fromCharCode(65 + i % 26) + s; i = Math.floor(i / 26); } return s; };
+const all = () => grid.flat();
+const byId = id => {               // 由名稱算出列、行，直接用 grid[r][c] 取得 O(1)
+  let i = 0; for (const ch of id) i = i * 26 + (ch.charCodeAt(0) - 64); i--;
+  const r = Math.floor(i / COLS), c = i % COLS; return grid[r] && grid[r][c];
+};
+const dayOf = f => Math.floor((now - f.plant) / DAY);
+
+function setSeason(f) {
+  const s = seasonOf(f.plant);
+  f.season = s.name; f.typical = s.typical;
+  f.stages = SEASONS[s.name].list;          // 指向該期作的鏈結串列
+  f.sched = schedFor(f.stages);
+}
+function stageOf(f) { return f.stages.find(dayOf(f)); }
+function target(f) { const n = stageOf(f).node; return { min: n.wMin, max: n.wMax, dry: n.dry }; }
+
+/* ---- 建立 n 塊田（依序命名 A、B、C…） ---- */
+function build(n) {
+  seed = 20261209;
+  heap = new MaxHeap((a, b) => a.pri - b.pri || b.created - a.created);
+  taskMap = new HashTable(53);
+  const start = now, list = [];
+  for (let i = 0; i < n; i++) {
+    const days = clamp(Math.round(14 + (n > 1 ? i * 92 / (n - 1) : 40) + noise(3)), 8, 110);
+    const p = new Date(start.getTime() - days * DAY);
+    const f = {
+      id: nameOf(i), plant: new Date(p.getFullYear(), p.getMonth(), p.getDate()),
+      temp: 25, hum: 80, soil: 92, tn: 0, hn: 0, seep: .6 + rnd() * 1.2, humBias: noise(3) + (rnd() < .35 ? 7 : 0),
+      q: new CircularQueue(500), logs: new Stack(), reports: [], done: new Set(),
+      inflowH: 0, drainTo: null, sprayUntil: 0, snooze: {}, flash: null,
+      health: 100, dead: false, deadCause: '', dmg: {},
+    };
+    setSeason(f);
+    const d = Math.floor((start - f.plant) / DAY), past = [{ t: f.plant.getTime(), text: '插秧完成' }];
+    for (const s of f.sched) if (s.to < d) { f.done.add(s.key); past.push({ t: f.plant.getTime() + s.from * DAY + 8 * HR, text: s.text }); }
+    past.sort((a, b) => a.t - b.t).forEach(x => f.logs.push(x));   // 依時間先後 push，最新的在堆疊頂端
+    const n0 = f.stages.find(d).node;
+    f.water = n0.dry ? .6 : (n0.wMin + n0.wMax) / 2 + 2.6 + noise(2);
+    list.push(f);
+  }
+  // 建立二維陣列：grid[r][c] = 第 r 列第 c 行的田
+  const rows = Math.ceil(n / COLS);
+  grid = Array.from({ length: rows }, () => []);
+  list.forEach((f, i) => { const r = Math.floor(i / COLS), c = i % COLS; f.r = r; f.c = c; grid[r][c] = f; });
+  // 預先產生 72 小時的感測歷史
+  warm = true; now = new Date(start.getTime() - 72 * HR);
+  for (let k = 0; k < 72; k++) { now = new Date(now.getTime() + HR); for (const f of all()) { advance(f, 1); sample(f, 1); } }
+  warm = false;
+}
+
+/* ---- 感測與水位模擬（dt：經過的小時數，可為小數） ---- */
+function flash(f, text) { if (warm) return; f.flash = { t: text, at: Date.now() }; needRefresh = true; setTimeout(() => { if (typeof render === 'function') render(); }, 3600); }
+function logIt(f, text) { if (!warm) f.logs.push({ t: now.getTime(), text }); }
+/* 相對濕度基準：中央氣象署花蓮站，夏秋（6–11 月）85%、春冬（12–5 月）78.5% */
+const humBase = d => { const m = d.getMonth() + 1; return m >= 6 && m <= 11 ? 85 : 78.5; };
+function advance(f, dt) {
+  const hr = now.getHours() + now.getMinutes() / 60, ang = (hr - 14) / 24 * 2 * Math.PI, s = Math.sqrt(dt), w = WX[weather];
+  f.tn = clamp(f.tn * Math.pow(.7, dt) + noise(.8) * s, -2, 2);
+  f.hn = clamp(f.hn * Math.pow(.7, dt) + noise(2) * s, -5, 5);
+  if (mode === 'real' && live) {        // 實際時間：以即時天氣為準，各田加上小幅差異
+    f.temp = clamp(live.temp + f.tn * .5, 0, 45);
+    f.hum = clamp(live.hum + f.humBias * .4 + f.hn * .4, 15, 100);
+  } else {
+    f.temp = clamp(MONTH_TEMP[now.getMonth()] + w.t + 4.5 * Math.cos(ang) + f.tn, 5, 40);
+    f.hum = clamp(humBase(now) + w.h + f.humBias - 11 * Math.cos(ang) + f.hn, 35, 100);
+  }
+  const rain = mode === 'real' && live ? live.precip / 10 : 0;   // 即時降雨量 mm/h → cm/h
+  let dw = (Math.min(w.w, 0) + Math.max(w.w, 0) * (mode === 'real' && live ? 0 : 1) + rain - .015 * f.seep) * dt;
+  if (f.inflowH > 0) {
+    const used = Math.min(dt, f.inflowH); dw += IRRIGATION_RATE * used; f.inflowH -= used;
+    if (f.inflowH <= 1e-6) { f.inflowH = 0; flash(f, '✓ 灌溉完成'); logIt(f, '灌溉完成，達到目標水位'); }
+  }
+  if (f.drainTo != null) {
+    if (f.water > f.drainTo + .05) dw -= Math.min(IRRIGATION_RATE * dt, f.water - f.drainTo);
+    else { f.drainTo = null; flash(f, '✓ 排水完成'); logIt(f, '排水完成'); }
+  }
+  f.water = clamp(f.water + dw, 0, 15);
+  f.soil = f.water > .3 ? clamp(f.soil + (95 - f.soil) * (1 - Math.pow(.7, dt)), 20, 100) : clamp(f.soil + w.s * dt, 20, 100);
+}
+function sample(f, dt) {        // 放進環狀佇列
+  f.q.enqueue({ t: now.getTime(), dt, water: r1(f.water), temp: r1(f.temp), hum: r1(f.hum), soil: r1(f.soil) });
+}
+function stats24(f) {           // 近 24 小時統計（依每筆資料代表的時間長度加權）
+  const h = f.q.since(now.getTime() - 24 * HR);
+  if (!h.length) return { avgT: f.temp, avgH: f.hum, hiHum: 0 };
+  let tw = 0, st = 0, sh = 0, hi = 0;
+  for (const x of h) { tw += x.dt; st += x.temp * x.dt; sh += x.hum * x.dt; if (x.hum >= 90) hi += x.dt; }
+  return { avgT: st / tw, avgH: sh / tw, hiHum: hi };
+}
+
+/* ---- 時間推進 ---- */
+function simTick(hours) {
+  for (let k = 0; k < hours; k++) { now = new Date(now.getTime() + HR); for (const f of all()) { advance(f, 1); sample(f, 1); applyStress(f, 1); } }
+}
+
+/* ---- 稻株健康度（只在模擬時間計算）：問題一直沒處理，健康度會下降，降到 0 就枯死 ---- */
+const DEATH_TEXT = { 缺水: '缺水枯死', 淹水: '淹水爛根死亡', 高溫: '高溫枯死', 稻熱病: '稻熱病蔓延枯死', 紋枯病: '紋枯病蔓延枯死', 飛蝨: '飛蝨危害枯死（蝨燒）', 福壽螺: '秧苗被福壽螺吃光', 其他: '病蟲害枯死' };
+function stressOf(f) {            // 每小時各原因造成的健康度損失
+  const causes = {};
+  if (f.dead || f.done.has('收割')) return causes;
+  const day = dayOf(f), st = f.stages.find(day), tg = target(f), w = f.water, key = st.index === 3 || st.index === 4;
+  if (!tg.dry && st.index < 6 && w < tg.min - .5) causes['缺水'] = (w < .3 && f.soil < 40 ? 1.2 : .4) * (key ? 1.5 : 1);
+  if (tg.dry && f.soil < 30) causes['缺水'] = .3;
+  if (w > tg.max + 3) causes['淹水'] = .25;
+  if (f.temp > 35) causes['高溫'] = .3;
+  const c = { day, stageIdx: st.index, season: f.season, water: w, ...stats24(f), sprayed: f.sprayUntil > now.getTime() };
+  for (const name of PEST_NAMES) { const r = PESTS.get(name).check(c); if (r) causes[name] = name === '福壽螺' ? (r.lvl > 1 ? .9 : .3) : (r.lvl > 1 ? .6 : .2); }
+  for (const r of f.reports) causes[r.pest] = Math.max(causes[r.pest] || 0, .8);
+  return causes;
+}
+function applyStress(f, dt) {
+  if (warm || mode !== 'sim' || f.dead) return;
+  const causes = stressOf(f), keys = Object.keys(causes);
+  if (!keys.length) { f.health = Math.min(100, f.health + .1 * dt); return; }   // 沒有問題時慢慢恢復
+  for (const k of keys) { f.health -= causes[k] * dt; f.dmg[k] = (f.dmg[k] || 0) + causes[k] * dt; }
+  if (f.health <= 0) {
+    f.health = 0; f.dead = true; f.inflowH = 0; f.drainTo = null;
+    const main = Object.entries(f.dmg).sort((a, b) => b[1] - a[1])[0][0];
+    f.deadCause = DEATH_TEXT[main] || '枯死';
+    f.logs.push({ t: now.getTime(), text: `稻株${f.deadCause}` }); flash(f, `✗ ${f.deadCause}`);
+  }
+}
+function replant(f) {             // 枯死後重新插秧
+  f.plant = new Date(now.getFullYear(), now.getMonth(), now.getDate()); f.edited = false; setSeason(f);
+  Object.assign(f, { health: 100, dead: false, deadCause: '', dmg: {}, reports: [], done: new Set(), sprayUntil: 0, snooze: {}, inflowH: 0, drainTo: null, water: 3 });
+  f.logs.push({ t: now.getTime(), text: '重新插秧' }); flash(f, '✓ 重新插秧完成');
+}
+let lastReal = 0, sinceSample = 0;
+function realTick() {            // 每秒呼叫：依實際經過時間推進
+  const t = Date.now(), dt = (t - lastReal) / HR; lastReal = t; now = new Date(t);
+  for (const f of all()) advance(f, dt);
+  sinceSample += dt;
+  if (sinceSample >= 1 / 6) { for (const f of all()) sample(f, sinceSample); sinceSample = 0; }   // 每 10 分鐘記一筆
+}
+function shiftAll(delta) {       // 切換到實際時間時，把所有時間平移，保留每塊田目前的生長天數
+  for (const f of all()) {
+    f.plant = new Date(f.plant.getTime() + delta);
+    f.logs.forEach(l => l.t += delta);
+    f.q.forEach(x => x.t += delta);
+    f.reports.forEach(r => r.t += delta);
+    if (f.sprayUntil) f.sprayUntil += delta;
+    for (const k in f.snooze) f.snooze[k] += delta;
+  }
+  for (const t of heap.a) t.created += delta;
+}
+
+/* ---- 規則判斷：每塊田的警示 ---- */
+function analyze(f) {
+  if (f.dead) { const st = f.stages.find(dayOf(f)); return { day: dayOf(f), stage: st.node, idx: st.index, tg: target(f), items: [], lvl: 2, harv: false, dead: true }; }
+  const day = dayOf(f), st = f.stages.find(day), tg = target(f), w = f.water, wet = weather === '雨' || weather === '颱風', harv = f.done.has('收割');
+  const it = [];
+  if (!harv) {
+    // 水位相關警示：直接採用決策樹的判斷結果
+    const v = ADVICE_TREE.decide({ f, harv, idx: st.index, tg, w, wx: weather, key: st.index === 3 || st.index === 4 });
+    if (v.l > 0) it.push({ key: v.act || '水位觀察', lvl: v.l, act: v.act || '巡田', text: v.t });
+    if (f.temp > 35) it.push({ key: '高溫', lvl: 1, act: '巡田', text: `高溫 ${r1(f.temp)}°C` });
+    if (f.temp < 15) it.push({ key: '低溫', lvl: 1, act: '巡田', text: `低溫 ${r1(f.temp)}°C` });
+    // 病蟲害：走訪雜湊表中的每條規則
+    const s24 = stats24(f), c = { day, stageIdx: st.index, season: f.season, water: w, ...s24, sprayed: f.sprayUntil > now.getTime() };
+    for (const name of PEST_NAMES) {
+      const r = PESTS.get(name).check(c);
+      if (r) it.push({ key: '病:' + name, lvl: r.lvl, act: '防治', pest: name, why: r.why, text: `${name}${r.lvl > 1 ? '高' : '中'}風險：${r.why}` });
+    }
+    for (const r of f.reports) it.push({ key: '報:' + r.pest, lvl: 2, act: '防治', pest: r.pest, why: '農民回報' + (r.note ? '：' + r.note : ''), text: `農民回報：${r.pest}${r.note ? '－' + r.note : ''}` });
+    for (const s of f.sched) if (day >= s.from && day <= s.to && !f.done.has(s.key) && !it.some(x => x.key === s.key)) it.push({ key: s.key, lvl: day >= s.to ? 2 : 1, act: s.key, text: `${s.text}（第 ${s.from}–${s.to} 天）` });
+    if (weather === '颱風' && st.index >= 5) it.push({ key: '搶收', lvl: 2, act: '收割', text: '颱風將至，接近成熟的田地評估提前搶收' });
+  }
+  const items = it.filter(x => !(f.snooze[x.key] > now.getTime()));
+  const hl = f.health < 30 ? 2 : f.health < 60 ? 1 : 0;     // 健康度太低也會讓田地變色
+  return { day, stage: st.node, idx: st.index, tg, items, lvl: Math.max(hl, items.reduce((m, x) => Math.max(m, x.lvl), 0)), harv };
+}
+
+/* ---- 【灌溉／排水建議】決策樹 ---- */
+const N = (y, n, test, yes, no) => new DecisionNode(y, n, test, yes, no);
+const L = fn => new DecisionLeaf(fn);
+const ADVICE_TREE = new DecisionTree(
+  N('已收割', '未收割', c => c.harv, L(() => ({ l: 0, t: '已收割，本期作結束' })),
+  N('灌排進行中', '無進行中灌排', c => c.f.inflowH > 0 || c.f.drainTo != null,
+    L(c => c.f.inflowH > 0 ? { l: 0, t: `灌溉中，約 ${Math.ceil(c.f.inflowH)} 小時後達目標水位` } : { l: 0, t: `排水中，目標降到 ${r1(c.f.drainTo)} cm` }),
+  N('黃熟期', '未到黃熟期', c => c.idx === 6,
+    N('田面有水', '田面已乾', c => c.w > .5, L(() => ({ l: 1, t: '收割前要斷水，建議排乾田水', act: '斷水' })), L(() => ({ l: 0, t: '已斷水，等待收割' }))),
+  N('颱風且水位偏高', '無颱風威脅', c => c.wx === '颱風' && c.w > c.tg.min + .5,
+    L(c => ({ l: 2, t: `颱風將至，建議先排水降到 ${c.tg.min} cm，預留蓄水空間並清理排水溝`, act: '排水' })),
+  N('曬田期', '非曬田期', c => c.tg.dry,
+    N('水位 >1.5 cm', '水位 ≤1.5 cm', c => c.w > 1.5,
+      L(c => ({ l: 2, t: `曬田期水位 ${r1(c.w)} cm，建議排乾`, act: '排水' })),
+      N('土壤 <30%', '土壤 ≥30%', c => c.f.soil < 30, L(() => ({ l: 1, t: '曬田過度、土壤太乾，建議少量補水', act: '灌溉' })), L(() => ({ l: 0, t: '曬田中，表土微乾、出現細裂即可' })))),
+  N('水位低於目標', '水位不低', c => c.w < c.tg.min - .5,
+    N('正在下雨', '沒有下雨', c => c.wx === '雨',
+      L(c => ({ l: 1, t: `水位偏低（${r1(c.w)} cm），但正在下雨，建議暫緩灌溉、觀察` })),
+      L(c => ({ l: c.key || c.w < c.tg.min - 2 ? 2 : 1, t: `水位過低，建議灌溉到 ${c.tg.min}–${c.tg.max} cm${c.key ? '（此階段缺水影響結穗）' : ''}`, act: '灌溉' }))),
+  N('水位高於目標', '水位在目標內', c => c.w > c.tg.max + 1,
+    L(c => ({ l: c.w > c.tg.max + 3 ? 2 : 1, t: c.wx === '雨' ? '水位偏高且持續降雨，建議打開排水口' : `水位偏高，建議排水到 ${c.tg.max} cm 以下`, act: '排水' })),
+    L(c => ({ l: 0, t: `水位正常，維持 ${c.tg.min}–${c.tg.max} cm` }))))))))));
+function advice(f, a) {
+  if (f.dead) return { l: 2, t: '稻株已枯死，需要重新插秧', path: ['已枯死'] };
+  return ADVICE_TREE.decide({ f, harv: a.harv, idx: a.idx, tg: a.tg, w: f.water, wx: weather, key: a.idx === 3 || a.idx === 4 });
+}
+
+/* ---- 執行動作 ---- */
+const WATER_ACTS = ['灌溉', '復水', '排水', '曬田', '斷水'];
+function doAction(f, act, key, pest) {
+  const tg = target(f); let msg;
+  if (act === '灌溉' || act === '復水') {
+    f.drainTo = null;
+    const goal = tg.dry ? 1 : (tg.min + tg.max) / 2;
+    f.inflowH = Math.max(1, (goal - f.water) / IRRIGATION_RATE);
+    msg = `${act === '復水' ? '曬田結束，開始復水' : '開始灌溉'}，約需 ${Math.ceil(f.inflowH)} 小時`;
+  } else if (act === '排水') { f.inflowH = 0; f.drainTo = tg.dry ? .5 : weather === '颱風' ? tg.min : (tg.min + tg.max) / 2; msg = '打開排水口排水'; }
+  else if (act === '曬田') { f.inflowH = 0; f.drainTo = .5; msg = '排水開始曬田'; }
+  else if (act === '斷水') { f.inflowH = 0; f.drainTo = 0; msg = '斷水排乾，準備收割'; }
+  else if (act === '防治') {
+    f.reports = f.reports.filter(r => r.pest !== pest);
+    if (pest === '福壽螺') { f.drainTo = Math.min(f.water, 3); msg = '撿螺、摘卵塊、降低水位'; }
+    else { f.sprayUntil = now.getTime() + 5 * DAY; msg = `${pest}防治完成（噴藥），保護期 5 天`; }
+  } else if (act === '收割') { f.done.add('收割'); f.inflowH = 0; msg = '收割完成'; }
+  else if (act === '巡田') msg = '巡田確認溫度狀況';
+  else msg = (SCHED_DEF.find(s => s.key === act) || { text: act }).text + '：完成';
+  if (SCHED_DEF.some(s => s.key === act)) f.done.add(act);
+  f.snooze[key] = now.getTime() + 6 * HR;
+  f.logs.push({ t: now.getTime(), text: msg });
+  flash(f, '✓ ' + msg);
+  return WATER_ACTS.includes(act) || f.drainTo != null;
+}
+
+/* ---- 【農事待辦】同步到最大堆積 ---- */
+function priorityOf(f, it, a) {
+  return LEVEL_SCORE[it.lvl] + (ACTION_WEIGHT[it.act] || 0) + (it.act === '灌溉' && (a.idx === 3 || a.idx === 4) ? 10 : 0);
+}
+function syncTasks(AN) {
+  const alive = new Set();
+  for (const f of all()) {
+    const a = AN.get(f.id);
+    for (const it of a.items) {
+      const k = f.id + '|' + it.key, pri = priorityOf(f, it, a); alive.add(k);
+      let t = taskMap.get(k);
+      if (!t) { t = { k, f: f.id, it, pri, created: now.getTime() }; taskMap.set(k, t); heap.push(t); }
+      else { t.it = it; if (t.pri !== pri) { heap.remove(t); t.pri = pri; heap.push(t); } }
+    }
+  }
+  for (const t of heap.a.slice()) if (!alive.has(t.k)) { heap.remove(t); taskMap.delete(t.k); }
+}
+
+</script>
+<script>
+/* =========================================================
+   ui.js — 畫面繪製與使用者操作
+   ========================================================= */
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmtD = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const fmtDT = t => { const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const parseD = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+const LV = ['正常', '要注意', '要處理'];
+let selId = 'A', metric = 'water', AN = new Map();
+
+/* ---------- 模擬田圖示 ---------- */
+function fieldSVG(f, a) {
+  const G = 112, wh = clamp(f.water / 8, 0, 1) * 32, st = a.idx, day = a.day, harv = a.harv;
+  const H = harv ? 7 : [16, 30, 42, 52, 58, 58, 56][st] * (st === 0 ? Math.min(1, .55 + day / 22) : 1);
+  let LC = harv ? '#b08a3a' : ['#8fd27a', '#4fa043', '#3f8f37', '#367f30', '#3b8333', '#8da13a', '#d0a52e'][st];
+  if (!harv && f.health < 70) LC = f.health < 30 ? '#9a7740' : '#b9a944';   // 受損：葉子變黃、變褐
+  const nl = harv ? 4 : [3, 5, 8, 8, 8, 8, 8][st], pc = harv ? null : [null, null, null, null, '#e9efaa', '#c6cf5c', '#ebb935'][st];
+  const bug = a.items.some(x => x.pest && x.pest !== '福壽螺'), snail = a.items.some(x => x.pest === '福壽螺');
+  let g = `<rect class="sky" width="220" height="${G}"/>`;
+  if (weather === '晴') g += `<circle class="sun" cx="200" cy="18" r="9"/>`;
+  if (weather === '雨' || weather === '颱風') { const k = weather === '颱風' ? 16 : 9; for (let i = 0; i < k; i++) { const x = 10 + i * 200 / k; g += `<line class="rain" x1="${x + 6}" y1="${6 + (i % 3) * 8}" x2="${x}" y2="${18 + (i % 3) * 8}"/>`; } }
+  g += `<rect class="mud" y="${G}" width="220" height="${150 - G}"/>`;
+  if (a.dead) {                     // 枯死：倒伏的褐色稻株，福壽螺則幾乎被吃光
+    const eaten = f.deadCause.includes('福壽螺');
+    for (const cx of [30, 70, 110, 150, 190]) {
+      const n = eaten ? 1 : 4;
+      for (let k = 0; k < n; k++) g += `<path d="M${cx - 6} ${G}q${6 + k * 3} -${eaten ? 6 : 22 - k * 3} ${16 + k * 6} -${eaten ? 4 : 10 - k * 2}" stroke="#a07c45" stroke-width="2.6" fill="none" stroke-linecap="round"/>`;
+    }
+    if (f.water > .3) g += `<rect class="h2o" y="${(G - wh).toFixed(1)}" width="220" height="${wh.toFixed(1)}"/>`;
+    g += `<path class="crk" d="M22 ${G + 5}l7 6-4 7M88 ${G + 4}l-6 8 7 8M150 ${G + 7}l8 5-4 9M200 ${G + 4}l-5 7 6 6"/>`;
+    g += `<rect x="40" y="38" width="140" height="34" rx="8" fill="#3a2f1c" opacity=".85"/><text x="110" y="62" text-anchor="middle" font-size="20" font-weight="900" fill="#fff">枯死</text>`;
+    return `<svg viewBox="0 0 220 150" aria-hidden="true">${g}</svg>`;
+  }
+  const droop = f.health < 30 ? 1.5 : 1;
+  for (const cx of [30, 70, 110, 150, 190]) {
+    for (let k = 0; k < nl; k++) {
+      const ang = (nl > 1 ? k / (nl - 1) - .5 : 0) * (harv ? .5 : 1.15) * droop, tx = cx + Math.sin(ang) * H * .75, ty = G - Math.cos(ang) * H;
+      g += `<path d="M${cx} ${G}Q${(cx + Math.sin(ang) * H * .15).toFixed(1)} ${(G - H * .55).toFixed(1)} ${tx.toFixed(1)} ${ty.toFixed(1)}" stroke="${LC}" stroke-width="2.4" fill="none" stroke-linecap="round"/>`;
+    }
+    if (pc) { const top = G - H - 3, dr = st >= 5 ? 14 : 5; g += `<path d="M${cx} ${(G - H * .5).toFixed(1)}Q${cx + 1} ${top - 5} ${cx + 9} ${top + dr}" stroke="${pc}" stroke-width="4.5" fill="none" stroke-linecap="round"/>`; }
+    if (bug) g += `<circle class="bug" cx="${cx - 5}" cy="${(G - H * .45).toFixed(1)}" r="2.3"/><circle class="bug" cx="${cx + 6}" cy="${(G - H * .28).toFixed(1)}" r="2"/><circle class="bug" cx="${cx + 2}" cy="${(G - H * .65).toFixed(1)}" r="1.8"/>`;
+  }
+  if (wh > .6) g += `<rect class="h2o" y="${(G - wh).toFixed(1)}" width="220" height="${wh.toFixed(1)}"/>`;
+  if (snail) for (const cx of [50, 130, 170]) g += `<circle cx="${cx}" cy="${G - 2}" r="4" fill="#c98a4a" stroke="#6b4420"/><circle cx="${cx}" cy="${G - 10}" r="2.2" fill="#f28fb1"/>`;
+  if (f.water < .3) g += `<path class="crk" d="M22 ${G + 5}l7 6-4 7M88 ${G + 4}l-6 8 7 8M150 ${G + 7}l8 5-4 9M200 ${G + 4}l-5 7 6 6"/>`;
+  g += `<rect class="pipe" x="0" y="${G - 46}" width="16" height="9" rx="2"/><rect class="pipe" x="204" y="${G - 4}" width="16" height="9" rx="2"/>`;
+  if (f.inflowH > 0) g += `<path class="flow" d="M16 ${G - 42}q14 2 15 ${(42 - wh).toFixed(1)}"/>`;
+  if (f.drainTo != null) g += `<path class="flow" d="M172 ${G - 3}H218"/>`;
+  return `<svg viewBox="0 0 220 150" aria-hidden="true">${g}</svg>`;
+}
+function tagsOf(f, a) {
+  const t = [];
+  if (a.dead) return `<span class="tag tr">${esc(f.deadCause)}</span>`;
+  if (a.harv) t.push(['tg', '已收割']);
+  if (f.inflowH > 0) t.push(['tw', `灌溉中・約 ${Math.ceil(f.inflowH)} 小時`]);
+  if (f.drainTo != null) t.push(['tw', '排水中']);
+  if (a.tg.dry && f.drainTo == null && f.water < 1.5) t.push(['ts', '曬田中']);
+  for (const x of a.items.filter(x => x.pest)) t.push([x.lvl > 1 ? 'tr' : 'ty', `${x.pest} ${x.key.startsWith('報:') ? '回報' : x.lvl > 1 ? '高風險' : '中風險'}`]);
+  if (f.sprayUntil > now.getTime()) t.push(['tg', '噴藥保護期']);
+  if (!a.harv && f.inflowH <= 0 && f.drainTo == null) { const l = advice(f, a).l; if (l) t.push([l > 1 ? 'tr' : 'ty', `水位${LV[l]}`]); }
+  const TASK_TAG = { 分蘗肥: '該施分蘗肥', 曬田: '該曬田', 復水: '該復水', 穗肥: '該施穗肥', 收割: '該收割', 搶收: '颱風搶收', 高溫: '高溫', 低溫: '低溫' };
+  for (const x of a.items) if (TASK_TAG[x.key]) t.push([x.lvl > 1 ? 'tr' : 'ty', TASK_TAG[x.key] + (x.lvl > 1 && f.sched.some(s => s.key === x.key) ? '（到期）' : '')]);
+  if (!t.length) t.push(['tg', '狀況良好']);
+  return t.map(([c, s]) => `<span class="tag ${c}">${esc(s)}</span>`).join('');
+}
+
+/* ---------- 繪製 ---------- */
+function refresh() { AN = new Map(all().map(f => [f.id, analyze(f)])); syncTasks(AN); render(); needRefresh = false; }
+function renderClock() {
+  $('#clock').innerHTML = `${mode === 'real' ? '實際時間' : '模擬時間'} <span class="num">${now.getFullYear()}/${now.getMonth() + 1}/${now.getDate()} ${pad(now.getHours())}:${pad(now.getMinutes())}${mode === 'real' ? ':' + pad(now.getSeconds()) : ''}</span>`;
+}
+function renderUrgent() {          // 時間下方的緊急警告：快枯死的田
+  const near = all().filter(f => !f.dead && !f.done.has('收割') && f.health < 30);
+  const el = $('#urgent');
+  el.hidden = !near.length;
+  if (near.length) el.innerHTML = `<div class="row">⚠ 緊急：${near.length} 塊田稻株瀕臨枯死，請盡快處理！</div><div class="row">${near.map(f => `<button data-f="${f.id}">${f.id} 田地</button>`).join('')}</div>`;
+}
+function render() {
+  if (!grid.length) return;
+  renderClock(); renderUrgent();
+  const f = byId(selId) || all()[0], a = AN.get(f.id); selId = f.id;
+  renderMap(); renderDetail(f, a);
+  if (!$('#tl').contains(document.activeElement)) renderTimeline(f, a);
+  renderSensors(f); renderAdvice(); renderRisk(); renderTasks();
+}
+function waterStatus(f, a) {       // 田地總覽上的水位狀態（依灌溉決策樹的結果）
+  if (a.dead || a.harv) return '—';
+  if (f.inflowH > 0) return '灌溉中';
+  if (f.drainTo != null) return '排水中';
+  const l = advice(f, a).l;
+  return l ? `<span class="${l > 1 ? 'rv' : 'yv'}">${LV[l]}</span>` : '正常';
+}
+function renderMap() {
+  $('#map').innerHTML = all().map(p => {
+    const x = AN.get(p.id), el = p.flash ? Date.now() - p.flash.at : 1e9;
+    const fl = el < 3500 ? `<div class="flash" style="animation-delay:-${el}ms">${esc(p.flash.t)}</div>` : '';
+    return `<button class="plot ${x.dead ? 'dead' : ['ok', 'warn', 'bad'][x.lvl]}${p.id === selId ? ' sel' : ''}" data-f="${p.id}" aria-pressed="${p.id === selId}" aria-label="${p.id} 田地 ${x.dead ? '枯死' : LV[x.lvl]}">
+      <div class="ph"><b>${p.id} 田地</b>${x.items.length ? `<span class="b btodo">待辦 ${x.items.length} 件</span>` : ''}</div>${fieldSVG(p, x)}
+      <div class="tags">${tagsOf(p, x)}</div>
+      <div class="meta">水稻狀態：${x.dead ? '<span class="yv">已枯死</span>' : x.harv ? '已收割' : p.health < 30 ? '<span class="yv">垂下、瀕臨枯死</span>' : p.health < 70 ? '<span class="yv">葉片變黃</span>' : '正常'}<br>生長期：${x.dead ? '請重新插秧' : (x.harv ? '已收割' : x.stage.name) + `・第 ${x.day} 天`}</div>${fl}</button>`;
+  }).join('');
+  const c = [0, 0, 0]; all().forEach(p => c[AN.get(p.id).lvl]++);
+
+}
+function renderDetail(f, a) {
+  $('#detail').innerHTML = `<div><h3>${f.id} 田地 <span class="b ${a.dead ? 'bd' : 'b' + a.lvl}">${a.dead ? '枯死' : LV[a.lvl]}</span></h3>
+   ${a.dead ? `<div class="deadbox"><b>${esc(f.deadCause)}</b><br>問題一直沒有處理，稻株已經死亡。<br><button class="pri" data-replant="${f.id}">重新插秧</button></div>` : ''}
+   <dl><dt>期作</dt><dd>${f.season}</dd><dt>生長期</dt><dd>${a.harv ? '已收割' : a.stage.name}（插秧後第 ${a.day} 天）</dd>
+   <dt>水位</dt><dd class="num">${r1(f.water)} cm（目標 ${a.tg.min}–${a.tg.max} cm）</dd>
+   <dt>溫度／濕度</dt><dd class="num">${r1(f.temp)}°C ／ ${r1(f.hum)}%</dd><dt>土壤濕度</dt><dd class="num">${r1(f.soil)}%</dd>
+   <dt>狀態</dt><dd>${f.inflowH > 0 ? `灌溉中（約 ${Math.ceil(f.inflowH)} 小時）` : f.drainTo != null ? '排水中' : '一般'}${f.sprayUntil > now.getTime() ? '，噴藥保護期' : ''}</dd></dl></div>
+   <div><h4>目前警示</h4><ul class="lst">${a.dead ? '<li>稻株已枯死，不再產生警示</li>' : a.items.length ? a.items.map(x => `<li><span class="b b${x.lvl}">${LV[x.lvl]}</span> ${esc(x.text)}</li>`).join('') : '<li>一切正常</li>'}${!a.dead && f.health < 60 ? `<li><span class="b b${f.health < 30 ? 2 : 1}">${f.health < 30 ? '要處理' : '要注意'}</span> ${f.health < 30 ? '稻株嚴重受損、垂下，再不處理會枯死' : '稻株受損，葉片開始變黃'}</li>` : ''}</ul>
+   <h4>最近農事</h4><ul class="lst">${f.logs.top(5).map(l => `<li><span class="num" style="color:var(--mute)">${fmtDT(l.t)}</span>　${esc(l.text)}</li>`).join('')}</ul></div>`;
+}
+function renderTimeline(f, a) {
+  const nexts = f.sched.filter(s => s.from > a.day && !f.done.has(s.key)).slice(0, 3), total = f.stages.tail.to;
+  $('#tl').innerHTML = `<div class="two"><div><label style="display:grid;gap:4px;max-width:260px;color:var(--mute);font-size:14px">${f.id} 田地插秧日期<input type="date" id="plant" value="${fmtD(f.plant)}"></label>
+     <p class="sub" style="margin:8px 0 0">判定期作：<b style="color:var(--ink)">${f.season}</b>（${SEASONS[f.season].months}）</p></div>
+   <div><div style="display:flex;justify-content:space-between;font-size:14px;color:var(--mute)"><span>插秧</span><span class="num">第 ${a.day} 天／約 ${total} 天</span><span>收割</span></div><div class="bar"><i style="width:${clamp(a.day / total * 100, 0, 100)}%"></i></div></div></div>
+   ${f.typical || !f.edited ? '' : `<div class="warnbox">這個插秧月份不在花東一般期作時間內，生長天數僅供參考，實際生長可能較慢或較快。</div>`}
+   <ol class="steps"><li class="pre"><b>1. 育苗與秧苗期</b><small>插秧前 15–30 天</small><small>由育苗場／機械處理</small></li>${f.stages.toArray().map((n, i) => `<li class="${i < a.idx ? 'past' : i === a.idx ? 'now' : ''}"><b>${i + 2}. ${n.name}</b><small class="num">第 ${n.from}–${n.to} 天</small><small class="num">水位 ${n.wMin}–${n.wMax} cm${n.dry ? '（曬田）' : ''}</small></li>`).join('')}</ol>
+   <div class="two"><div><h4>這個階段要做的事（${a.stage.name}）</h4><ul class="lst">${a.stage.tips.map(t => `<li>${t}</li>`).join('')}</ul></div>
+   <div><h4>接下來的農事</h4><ul class="lst">${nexts.length ? nexts.map(s => `<li><b>${s.text}</b><br><span class="num" style="color:var(--mute)">預計 ${fmtD(new Date(f.plant.getTime() + s.from * DAY))}（第 ${s.from} 天）</span></li>`).join('') : '<li>已無排定農事</li>'}</ul></div></div>`;
+}
+const M = {
+  water: { n: '水位', u: 'cm', band: f => { const t = target(f); return [t.min, t.max]; } },
+  temp: { n: '溫度', u: '°C', band: () => [15, 35] },
+  hum: { n: '相對濕度', u: '%', band: () => [0, 90] },
+  soil: { n: '土壤濕度', u: '%', band: () => [40, 100] },
+};
+function renderSensors(f) {
+  $('#tiles').innerHTML = Object.entries(M).map(([k, m]) => {
+    const v = r1(f[k]), [lo, hi] = m.band(f), bad = k === 'water' ? (v < lo - .5 || v > hi + 1) : (v < lo || v > hi);
+    return `<div class="tile${bad ? ' warn' : ''}"><small>${f.id} 田地・${m.n}</small><strong class="num">${v}</strong> ${m.u}<small class="num">正常 ${lo}–${hi} ${m.u}</small></div>`;
+  }).join('');
+  $('#tabs').innerHTML = Object.entries(M).map(([k, m]) => `<button data-m="${k}" aria-pressed="${k === metric}">${m.n}</button>`).join('');
+  drawChart();
+}
+function drawChart() {
+  const s = $('#chart'), W = s.clientWidth, H = s.clientHeight, f = byId(selId); if (!W || !f) return;
+  const m = M[metric], d = f.q.since(now.getTime() - 72 * HR); if (!d.length) { s.innerHTML = ''; return; }
+  const vals = d.map(x => x[metric]), [b0, b1] = m.band(f);
+  let lo = Math.min(...vals, metric === 'hum' ? 60 : b0), hi = Math.max(...vals, b1); const sp = (hi - lo) || 1; lo -= sp * .08; hi += sp * .08; if (metric !== 'temp') lo = Math.max(0, lo);
+  const t0 = now.getTime() - 72 * HR, Lp = 44, R = 12, T = 14, B = 30;
+  const x = t => Lp + (t - t0) / (72 * HR) * (W - Lp - R), y = v => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
+  const yTop = y(Math.min(b1, hi)), yBot = y(Math.max(b0, lo));
+  let g = `<rect x="${Lp}" y="${yTop}" width="${W - Lp - R}" height="${Math.max(0, yBot - yTop)}" fill="#a9c46b" opacity=".38"/>`;
+  if (b1 < hi) g += `<line x1="${Lp}" x2="${W - R}" y1="${yTop}" y2="${yTop}" stroke="#5f7d24" stroke-width="1.5" stroke-dasharray="6 4"/>`;
+  if (b0 > lo) g += `<line x1="${Lp}" x2="${W - R}" y1="${yBot}" y2="${yBot}" stroke="#5f7d24" stroke-width="1.5" stroke-dasharray="6 4"/>`;
+  for (let k = 0; k <= 4; k++) { const v = lo + (hi - lo) * k / 4; g += `<line x1="${Lp}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${Lp - 6}" y="${y(v) + 4}" text-anchor="end" font-size="12" fill="var(--mute)">${r1(v)}</text>`; }
+  for (let k = 1; k <= 3; k++) { const dd = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 3 + k).getTime(); if (dd > t0 && (W > 520 || k === 2)) g += `<line x1="${x(dd)}" x2="${x(dd)}" y1="${T}" y2="${H - B}" stroke="var(--line)" stroke-dasharray="3 3"/><text x="${x(dd)}" y="${H - 10}" text-anchor="middle" font-size="12" fill="var(--mute)">${new Date(dd).getMonth() + 1}/${new Date(dd).getDate()}</text>`; }
+  const col = { water: '#2a74a8', temp: '#c4412f', hum: '#7b5ea7', soil: '#6b4a2b' }[metric];
+  g += `<path d="${d.map((p, i) => (i ? 'L' : 'M') + x(p.t).toFixed(1) + ' ' + y(p[metric]).toFixed(1)).join('')}" fill="none" stroke="${col}" stroke-width="2.5" stroke-linejoin="round"/>`;
+  // 超出正常範圍的線段另外用黃色粗線標出
+  const out = v => metric === 'water' ? (v < b0 - .5 || v > b1 + 1) : (v < b0 || v > b1);
+  let od = '';
+  for (let i = 0; i < d.length; i++) {
+    if (!out(d[i][metric])) continue;
+    const a = d[Math.max(0, i - 1)], b = d[i];
+    od += `M${x(a.t).toFixed(1)} ${y(a[metric]).toFixed(1)}L${x(b.t).toFixed(1)} ${y(b[metric]).toFixed(1)}`;
+  }
+  if (od) g += `<path d="${od}" fill="none" stroke="#e3a72a" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>`;
+  g += `<rect x="${Lp + 8}" y="${T + 4}" width="14" height="10" fill="#a9c46b" opacity=".6" stroke="#5f7d24"/><text x="${Lp + 27}" y="${T + 13}" font-size="12" fill="var(--ink)">正常範圍</text>`
+     + `<line x1="${Lp + 92}" x2="${Lp + 110}" y1="${T + 9}" y2="${T + 9}" stroke="#e3a72a" stroke-width="5" stroke-linecap="round"/><text x="${Lp + 116}" y="${T + 13}" font-size="12" fill="var(--ink)">超出範圍</text>`;
+  const lp = d[d.length - 1];
+  g += `<circle cx="${x(lp.t)}" cy="${y(lp[metric])}" r="5" fill="${col}"/><text x="${x(lp.t) - 8}" y="${y(lp[metric]) - 10}" text-anchor="end" font-size="13" font-weight="700" fill="var(--ink)">${lp[metric]} ${m.u}</text>`;
+  s.innerHTML = g;
+}
+function renderAdvice() {
+  $('#cWater').textContent = all().filter(p => advice(p, AN.get(p.id)).act).length || '';
+  $('#adv').innerHTML = `<table class="stack"><thead><tr><th>田地</th><th>生長期</th><th>水位／目標</th><th>建議與判斷路徑</th><th></th></tr></thead><tbody>${all().map(p => {
+    const x = AN.get(p.id), v = advice(p, x);
+    return `<tr><td data-l="田地"><b>${p.id}</b></td><td data-l="生長期">${x.harv ? '已收割' : x.stage.name}</td><td data-l="水位／目標" class="num">${r1(p.water)} ／ ${x.tg.min}–${x.tg.max} cm</td>
+      <td data-l="建議"><span class="b b${v.l}">${LV[v.l]}</span> ${esc(v.t)}<span class="path">${v.path.map(esc).join(' → ')}</span></td>
+      <td>${v.act ? `<button data-adv="${p.id}" data-a="${v.act}">執行${v.act}</button>` : ''}</td></tr>`;
+  }).join('')}</tbody></table>`;
+}
+function renderRisk() {
+  const rs = []; all().forEach(p => AN.get(p.id).items.filter(x => x.pest).forEach(x => rs.push({ p, x }))); rs.sort((a, b) => b.x.lvl - a.x.lvl); $('#cPest').textContent = rs.length || '';
+  $('#risk').innerHTML = rs.length ? rs.map(({ p, x }) => { const k = PESTS.get(x.pest); return `<li class="l${x.lvl}"><b>${p.id} 田地・${x.pest}</b> <span class="b b${x.lvl}">${x.key.startsWith('報:') ? '農民回報' : x.lvl > 1 ? '高風險' : '中風險'}</span><small>${esc(x.why)}</small><small>建議：${k.act}</small></li>`; }).join('') : '<li style="border-left-color:var(--ok)">目前沒有病蟲害風險</li>';
+}
+function renderTasks() {
+  const sorted = heap.sorted();
+  $('#tq').innerHTML = sorted.length ? sorted.map((t, i) => `<li><span class="rk">${i + 1}</span><span class="b b${t.it.lvl}">${LV[t.it.lvl]}</span><span><span class="fid">${t.f} 田地</span>　${esc(t.it.text)}<small class="num">動作：${t.it.act}・優先值 ${t.pri}・產生於 ${fmtDT(t.created)}</small></span><button data-task="${esc(t.k)}">完成</button></li>`).join('') : '<li><span></span><span></span><span>目前沒有待辦</span></li>';
+  $('#hp').textContent = `共 ${heap.size} 件`;
+  $('#pop').disabled = !heap.size;
+  $('#cTask').textContent = heap.size || '';
+}
+
+/* ---------- 時間控制 ---------- */
+let simTimer = null, realTimer = null, autoRun = false, realCount = 0;
+function play(on, auto) {
+  if (mode !== 'sim') return;
+  if (on && !simTimer) { simTimer = setInterval(() => { simTick(1); refresh(); if (autoRun && all().every(f => f.inflowH <= 0 && f.drainTo == null)) play(false); }, +$('#spd').value); autoRun = !!auto; }
+  else if (!on && simTimer) { clearInterval(simTimer); simTimer = null; autoRun = false; }
+  $('#play').textContent = simTimer ? '❚❚ 暫停' : '▶ 自動播放';
+}
+let wxTimer = null;
+function renderWx() {
+  const el = $('#wxs');
+  if (mode !== 'real') { el.hidden = true; return; }
+  el.hidden = false;
+  el.textContent = live
+    ? `即時天氣（${live.place}）：${WX_TEXT(live.code)}・${r1(live.temp)}°C・濕度 ${Math.round(live.hum)}%・風速 ${Math.round(live.wind)} km/h`
+    : '目前無法取得即時天氣，請手動選擇天氣';
+  $('#wx').disabled = !!live;
+  if (live) $('#wx').value = weather = live.wx;
+}
+async function updateWeather() { await fetchWeather($('#loc').value); renderWx(); refresh(); }
+function setMode(m) {
+  if (m === mode) return;
+  play(false);
+  if (m === 'real') {
+    const t = Date.now(); shiftAll(t - now.getTime()); now = new Date(t);
+    mode = 'real'; lastReal = t; sinceSample = 0;
+    realTimer = setInterval(() => { realTick(); realCount++; if (needRefresh || realCount % 5 === 0) refresh(); else renderClock(); }, 1000);
+    updateWeather(); wxTimer = setInterval(updateWeather, 10 * 60 * 1000);   // 每 10 分鐘更新天氣
+  } else {
+    clearInterval(realTimer); clearInterval(wxTimer); realTimer = wxTimer = null; mode = 'sim'; $('#wx').disabled = false;
+  }
+  document.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === mode));
+  ['#h1', '#d1', '#play', '#spdWrap'].forEach(s => $(s).hidden = mode === 'real');
+  $('#locWrap').hidden = mode !== 'real';
+  renderWx(); refresh();
+}
+function afterAction(water) { refresh(); if (water && mode === 'sim') play(true, true); }
+
+/* ---------- 事件 ---------- */
+document.addEventListener('click', e => {
+  const t = e.target.closest('button'); if (!t || t.disabled) return;
+  if (t.dataset.tab) {
+    document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', b === t));
+    document.querySelectorAll('.pane').forEach(p => p.hidden = p.id !== 'pane-' + t.dataset.tab);
+    $('.panes').scrollTop = 0; if (t.dataset.tab === 'sensor') drawChart();
+  }
+  else if (t.dataset.mode) setMode(t.dataset.mode);
+  else if (t.dataset.replant) { replant(byId(t.dataset.replant)); refresh(); }
+  else if (t.dataset.f) { selId = t.dataset.f; $('#rf').value = selId; render(); }
+  else if (t.dataset.m) { metric = t.dataset.m; renderSensors(byId(selId)); }
+  else if (t.dataset.task) { const k = taskMap.get(t.dataset.task); if (k) { heap.remove(k); taskMap.delete(k.k); selId = k.f; afterAction(doAction(byId(k.f), k.it.act, k.it.key, k.it.pest)); } }
+  else if (t.dataset.adv) { selId = t.dataset.adv; afterAction(doAction(byId(t.dataset.adv), t.dataset.a, t.dataset.a)); }
+  else if (t.id === 'pop') { const k = heap.pop(); if (k) { taskMap.delete(k.k); selId = k.f; afterAction(doAction(byId(k.f), k.it.act, k.it.key, k.it.pest)); } }
+  else if (t.id === 'h1') { simTick(1); refresh(); }
+  else if (t.id === 'd1') { simTick(24); refresh(); }
+  else if (t.id === 'play') play(!simTimer, false);
+});
+$('#spd').addEventListener('change', () => { if (simTimer) { const a = autoRun; play(false); play(true, a); } });
+$('#wx').addEventListener('change', e => { weather = e.target.value; refresh(); });
+$('#loc').addEventListener('change', () => { if (mode === 'real') updateWeather(); });
+$('#nfForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const n = clamp(Math.round(+$('#nf').value || 5), 1, 40); $('#nf').value = n;
+  play(false); build(n); initAfterBuild();
+});
+document.addEventListener('change', e => {
+  if (e.target.id === 'plant' && e.target.value) {
+    const f = byId(selId); f.plant = parseD(e.target.value); f.edited = true; setSeason(f);
+    f.done = new Set(f.sched.filter(s => s.to < dayOf(f)).map(s => s.key));
+    f.logs.push({ t: now.getTime(), text: `插秧日期改為 ${e.target.value}` });
+    e.target.blur(); refresh();
+  }
+});
+$('#rep').addEventListener('submit', e => {
+  e.preventDefault();
+  const f = byId($('#rf').value), pest = $('#rp').value, note = $('#rn').value.trim();
+  f.reports.push({ pest, note, t: now.getTime() }); f.snooze['報:' + pest] = 0;
+  f.logs.push({ t: now.getTime(), text: `回報發現${pest}${note ? '：' + note : ''}` });
+  $('#rn').value = ''; $('#rmsg').textContent = `已登錄 ${f.id} 田地的${pest}回報，並加入待辦。`; selId = f.id; refresh();
+});
+new ResizeObserver(drawChart).observe($('#chart'));
+
+/* ---------- 靜態說明（從資料產生，確保與程式判斷一致） ---------- */
+$('#kb').innerHTML = PEST_NAMES.map(k => { const v = PESTS.get(k); return `<div><b>${k}</b><br>症狀：${v.sym}<br>處理：${v.act}</div>`; }).join('');
+
+function initAfterBuild() {
+  $('#rf').innerHTML = all().map(f => `<option>${f.id}</option>`).join('');
+  refresh();
+  const first = all().find(f => AN.get(f.id).lvl === 2); selId = first ? first.id : 'A'; $('#rf').value = selId;
+  render();
+}
+build(5); initAfterBuild();
+
+</script>
+</body>
+</html>
